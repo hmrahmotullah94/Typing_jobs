@@ -1,178 +1,143 @@
 (function () {
-  function getBar() {
-    return document.getElementById("pwaBar");
-  }
-
-  function getBtn() {
-    return document.getElementById("installButton");
-  }
-
-  function getStatus() {
-    return document.getElementById("pwaStatus");
-  }
-
-  function isStandaloneMode() {
+  function isRunningAsInstalledApp() {
     return (
       window.matchMedia("(display-mode: standalone)").matches ||
       window.matchMedia("(display-mode: fullscreen)").matches ||
-      window.navigator.standalone === true ||
-      localStorage.getItem("rah_pwa_installed") === "1"
+      window.navigator.standalone === true
     );
   }
 
-  function hideInstallUI() {
+  function removeInstallBar() {
     window.__deferredPwaPrompt = null;
-    const btn = getBtn();
-    const bar = getBar();
+    const btn = document.getElementById("installButton");
+    const bar = document.getElementById("pwaBar");
+    if (btn) btn.remove();
+    if (bar) bar.remove();
+  }
 
-    if (btn) {
-      btn.style.setProperty("display", "none", "important");
-      btn.disabled = true;
-      btn.remove();
+  function refreshBarMessage(text) {
+    if (isRunningAsInstalledApp()) {
+      removeInstallBar();
+      return;
     }
+    const bar = document.getElementById("pwaBar");
+    const btn = document.getElementById("installButton");
+    const status = document.getElementById("pwaStatus");
     if (bar) {
-      bar.setAttribute("hidden", "");
-      bar.style.setProperty("display", "none", "important");
-      bar.remove();
+      bar.hidden = false;
+      bar.style.display = "flex";
+    }
+    if (btn) {
+      btn.hidden = false;
+      btn.style.display = "inline-block";
+      btn.disabled = false;
+    }
+    if (status && text) {
+      status.textContent = text;
     }
   }
 
-  function syncInstallUI(customMsg) {
-    if (isStandaloneMode()) {
-      hideInstallUI();
+  async function handleInstallClick() {
+    if (isRunningAsInstalledApp()) {
+      removeInstallBar();
       return;
     }
 
-    const bar = getBar();
-    const btn = getBtn();
-    const status = getStatus();
-    if (!bar || !btn) return;
+    const promptEvt = window.__deferredPwaPrompt;
+    const btn = document.getElementById("installButton");
+    const status = document.getElementById("pwaStatus");
 
-    bar.removeAttribute("hidden");
-    bar.style.setProperty("display", "flex", "important");
-    btn.style.setProperty("display", "inline-block", "important");
-    btn.disabled = false;
-
-    if (status && customMsg) {
-      status.textContent = customMsg;
-    } else if (status) {
-      status.textContent = window.__deferredPwaPrompt
-        ? "এক ক্লিকে অ্যাপটি ইনস্টল করুন"
-        : "ফোন বা কম্পিউটারে PWA হিসেবে ইনস্টল করুন";
-    }
-  }
-
-  async function triggerInstall() {
-    if (isStandaloneMode()) {
-      hideInstallUI();
-      return;
-    }
-
-    const promptEvent = window.__deferredPwaPrompt;
-    const btn = getBtn();
-    const status = getStatus();
-
-    if (!promptEvent) {
-      const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
-      if (status) {
-        status.textContent = isIOS
-          ? "Safari-এর Share বাটনে ট্যাপ করে 'Add to Home Screen' দিন।"
-          : "ব্রাউজার মেনু (⋮) থেকে 'Install app' বা 'Add to Home screen' দিন।";
-      }
-      return;
-    }
-
-    if (btn) btn.disabled = true;
-
-    try {
-      promptEvent.prompt();
-      const choiceResult = await promptEvent.userChoice;
-      if (choiceResult && choiceResult.outcome === "accepted") {
-        localStorage.setItem("rah_pwa_installed", "1");
-        hideInstallUI();
-      } else {
+    if (promptEvt && typeof promptEvt.prompt === "function") {
+      if (btn) btn.disabled = true;
+      try {
+        await promptEvt.prompt();
+        const choice = await promptEvt.userChoice;
+        if (choice && choice.outcome === "accepted") {
+          removeInstallBar();
+        } else {
+          window.__deferredPwaPrompt = null;
+          if (btn) btn.disabled = false;
+          if (status) {
+            status.textContent = "ইনস্টল বাতিল হয়েছে। চাইলে ⋮ মেনু থেকেও ইনস্টল করতে পারেন।";
+          }
+        }
+      } catch (e) {
         window.__deferredPwaPrompt = null;
         if (btn) btn.disabled = false;
-        if (status) {
-          status.textContent = "ইনস্টল বাতিল হয়েছে। পেজ রিফ্রেশ করলে আবার প্রম্পট আসতে পারে।";
-        }
       }
-    } catch (err) {
-      window.__deferredPwaPrompt = null;
-      if (btn) btn.disabled = false;
-    }
-  }
-
-  function bindEvents() {
-    if (isStandaloneMode()) {
-      hideInstallUI();
       return;
     }
 
-    const btn = getBtn();
-    if (btn && !btn.dataset.pwaBound) {
-      btn.dataset.pwaBound = "1";
-      btn.addEventListener("click", triggerInstall);
+    // beforeinstallprompt না এলেও বাটন ডেড থাকবে না — সমাধান দেখাবে
+    const isIOS = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (status) {
+      status.textContent = isIOS
+        ? "Safari-এর Share বাটন থেকে 'Add to Home Screen' চাপুন।"
+        : "এই সেশনে অটো-প্রম্পট আসেনি; উপরের ⋮ মেনু থেকে 'Install app' চাপুন।";
     }
-
-    syncInstallUI();
+    if (typeof showToast === "function") {
+      showToast("উপরের ⋮ (থ্রি ডট) মেনু থেকে 'Install app' সিলেক্ট করুন।");
+    }
   }
 
-  window.addEventListener("pwa-prompt-ready", () => {
-    syncInstallUI("এক ক্লিকে অ্যাপটি ইনস্টল করুন");
-  });
+  function initInstallButton() {
+    localStorage.removeItem("rah_pwa_installed");
 
-  window.addEventListener("beforeinstallprompt", (e) => {
-    if (isStandaloneMode()) {
-      hideInstallUI();
+    if (isRunningAsInstalledApp()) {
+      removeInstallBar();
+      return;
+    }
+
+    const btn = document.getElementById("installButton");
+    if (btn && !btn.dataset.boundClick) {
+      btn.dataset.boundClick = "1";
+      btn.addEventListener("click", handleInstallClick);
+    }
+
+    refreshBarMessage(
+      window.__deferredPwaPrompt
+        ? "ইনস্টল করতে বাটন চাপুন"
+        : "অ্যাপ ইনস্টল করতে বাটন বা ⋮ মেনু ব্যবহার করুন"
+    );
+  }
+
+  window.addEventListener("beforeinstallprompt", function (e) {
+    if (isRunningAsInstalledApp()) {
+      removeInstallBar();
       return;
     }
     e.preventDefault();
     window.__deferredPwaPrompt = e;
-    syncInstallUI("এক ক্লিকে অ্যাপটি ইনস্টল করুন");
+    refreshBarMessage("এক ক্লিকে অ্যাপটি ইনস্টল করুন");
   });
 
-  window.addEventListener("appinstalled", () => {
-    localStorage.setItem("rah_pwa_installed", "1");
-    hideInstallUI();
-    if (typeof showToast === "function") {
-      showToast("অ্যাপটি সফলভাবে ইনস্টল হয়েছে!");
+  window.addEventListener("pwa-prompt-ready", function () {
+    if (!isRunningAsInstalledApp()) {
+      refreshBarMessage("এক ক্লিকে অ্যাপটি ইনস্টল করুন");
     }
   });
 
-  window.addEventListener("pwa-installed-done", hideInstallUI);
+  window.addEventListener("appinstalled", function () {
+    removeInstallBar();
+  });
+
+  const standaloneMedia = window.matchMedia("(display-mode: standalone)");
+  if (standaloneMedia && standaloneMedia.addEventListener) {
+    standaloneMedia.addEventListener("change", function (ev) {
+      if (ev.matches) removeInstallBar();
+    });
+  }
 
   if (document.readyState === "loading") {
-    document.addEventListener("DOMContentLoaded", bindEvents);
+    document.addEventListener("DOMContentLoaded", initInstallButton);
   } else {
-    bindEvents();
+    initInstallButton();
   }
-  window.addEventListener("load", bindEvents);
+  window.addEventListener("load", initInstallButton);
 
-  // Service Worker Registration
   if ("serviceWorker" in navigator) {
-    window.addEventListener("load", async () => {
-      try {
-        const reg = await navigator.serviceWorker.register("./sw.js", {
-          scope: "./"
-        });
-
-        reg.addEventListener("updatefound", () => {
-          const newWorker = reg.installing;
-          if (!newWorker) return;
-
-          newWorker.addEventListener("statechange", () => {
-            if (
-              newWorker.state === "installed" &&
-              navigator.serviceWorker.controller
-            ) {
-              newWorker.postMessage({ type: "SKIP_WAITING" });
-            }
-          });
-        });
-      } catch (err) {
-        console.warn("Service Worker registration failed:", err);
-      }
+    window.addEventListener("load", function () {
+      navigator.serviceWorker.register("./sw.js", { scope: "./" }).catch(function () {});
     });
   }
 })();

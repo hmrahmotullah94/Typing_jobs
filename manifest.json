@@ -1,19 +1,17 @@
 {
-  "name": "Typing Jobs - বাংলা ও ইংরেজি টাইপিং",
-  "short_name": "Typing_Jobs",
+  "id": "./index.html",
+  "name": "Typing Jobs — Type Rahmot",
+  "short_name": "Type Rahmot",
   "description": "বাংলা ও ইংরেজি টাইপিং অনুশীলনের ইনস্টলযোগ্য, অফলাইন-সক্ষম PWA অ্যাপ।",
-  "start_url": "./",
+  "lang": "bn",
+  "dir": "ltr",
+  "start_url": "./index.html",
   "scope": "./",
   "display": "standalone",
+  "display_override": ["standalone", "minimal-ui"],
   "orientation": "any",
   "background_color": "#e0e4e8",
   "theme_color": "#1a237e",
-  "lang": "bn",
-  "categories": [
-    "education",
-    "productivity",
-    "utilities"
-  ],
   "icons": [
     {
       "src": "./icon-192.png",
@@ -38,18 +36,6 @@
       "sizes": "512x512",
       "type": "image/png",
       "purpose": "maskable"
-    },
-    {
-      "src": "./apple-touch-icon.png",
-      "sizes": "180x180",
-      "type": "image/png",
-      "purpose": "any"
-    },
-    {
-      "src": "./logo.svg",
-      "sizes": "any",
-      "type": "image/svg+xml",
-      "purpose": "any"
     }
   ]
 }

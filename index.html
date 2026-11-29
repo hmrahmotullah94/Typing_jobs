@@ -756,6 +756,71 @@
         "International cooperation and diplomatic dialogue are crucial for preserving global peace and addressing shared challenges."
     ]));
 
+	(function () {
+    window.__deferredPwaPrompt = null;
+
+    function isInstalledNow() {
+      return (
+        window.matchMedia("(display-mode: standalone)").matches ||
+        window.matchMedia("(display-mode: fullscreen)").matches ||
+        window.navigator.standalone === true ||
+        localStorage.getItem("rah_pwa_installed") === "1"
+      );
+    }
+
+    function applyInstalledHide() {
+      const hideNodes = () => {
+        const bar = document.getElementById("pwaBar");
+        const btn = document.getElementById("installButton");
+        if (btn) {
+          btn.style.setProperty("display", "none", "important");
+          btn.disabled = true;
+          btn.remove();
+        }
+        if (bar) {
+          bar.setAttribute("hidden", "");
+          bar.style.setProperty("display", "none", "important");
+          bar.remove();
+        }
+      };
+      hideNodes();
+      if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", hideNodes, { once: true });
+      }
+    }
+
+    if (isInstalledNow()) {
+      applyInstalledHide();
+    }
+
+    window.addEventListener("beforeinstallprompt", function (e) {
+      if (isInstalledNow()) {
+        applyInstalledHide();
+        return;
+      }
+      e.preventDefault();
+      window.__deferredPwaPrompt = e;
+      window.dispatchEvent(new CustomEvent("pwa-prompt-ready", { detail: e }));
+    });
+
+    window.addEventListener("appinstalled", function () {
+      localStorage.setItem("rah_pwa_installed", "1");
+      window.__deferredPwaPrompt = null;
+      applyInstalledHide();
+      window.dispatchEvent(new Event("pwa-installed-done"));
+    });
+
+    const mq = window.matchMedia("(display-mode: standalone)");
+    if (mq && mq.addEventListener) {
+      mq.addEventListener("change", function (ev) {
+        if (ev.matches) {
+          localStorage.setItem("rah_pwa_installed", "1");
+          applyInstalledHide();
+        }
+      });
+    }
+  })();
+
     // সাপ্তাহিক ও মাসিক আলোচিত সম্পাদকীয় (প্রতিটি প্রায় ১০০–১৫০ শব্দের, ১০ মিনিট টাইপিং উপযোগী)
     const SEED_EDITORIALS = [
         {

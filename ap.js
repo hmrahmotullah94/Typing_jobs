@@ -1,455 +1,118 @@
-/* =========================================
-   Typing Jobs PWA Controller
-   Made by Rahmotullah
-========================================= */
+(() => {
+    const INSTALLED_KEY = "rah_pwa_installed";
 
-
-let deferredPrompt = null;
-
-
-
-/* =========================================
-   HIDE INSTALL BUTTON
-========================================= */
-
-function hideInstallButton(){
-
-    const bar = document.getElementById("pwaBar");
-
-    if(bar){
-
-        bar.hidden = true;
-
+    function isAppInstalled() {
+        return (
+            window.matchMedia("(display-mode: standalone)").matches ||
+            window.matchMedia("(display-mode: fullscreen)").matches ||
+            window.navigator.standalone === true ||
+            localStorage.getItem(INSTALLED_KEY) === "1"
+        );
     }
 
-}
-
-
-
-/* =========================================
-   SHOW INSTALL BUTTON
-========================================= */
-
-function showInstallButton(){
-
-    const bar = document.getElementById("pwaBar");
-
-    if(bar){
-
-        bar.hidden = false;
-
+    function setStatus(msg) {
+        const statusEl = document.getElementById("pwaStatus");
+        if (statusEl) statusEl.textContent = msg;
     }
 
-}
-
-
-
-/* =========================================
-   CHECK APP INSTALLED
-========================================= */
-
-function checkInstallStatus(){
-
-
-    const installed =
-    window.matchMedia(
-        "(display-mode: standalone)"
-    ).matches
-    ||
-    window.navigator.standalone;
-
-
-
-    if(installed){
-
-        hideInstallButton();
-
+    function hideInstallBar() {
+        const bar = document.getElementById("pwaBar");
+        const btn = document.getElementById("installButton");
+        if (btn) btn.disabled = true;
+        if (bar) {
+            bar.setAttribute("hidden", "");
+            bar.style.display = "none";
+        }
     }
 
-
-}
-
-
-
-
-/* =========================================
-   SERVICE WORKER REGISTER
-========================================= */
-
-
-
-if ("serviceWorker" in navigator) {
-
-  window.addEventListener("load", async () => {
-
-    try {
-
-      const swURL = new URL(
-        "./sw.js",
-        document.baseURI
-      );
-
-      const reg = await navigator.serviceWorker.register(swURL);
-
-      console.log("Service Worker Running:", reg.scope);
-
-    } catch (err) {
-
-      console.error("Service Worker Error:", err);
-
+    function showInstallBar() {
+        const bar = document.getElementById("pwaBar");
+        const btn = document.getElementById("installButton");
+        if (btn) {
+            btn.disabled = false;
+            btn.style.display = "inline-block";
+        }
+        if (bar) {
+            bar.removeAttribute("hidden");
+            bar.style.display = "flex";
+        }
     }
 
-  });
+    async function onInstallButtonClick(e) {
+        if (e) e.preventDefault();
 
-}
-
-
-// শুরুতে বাটন লুকিয়ে রাখুন (যতক্ষণ না ব্রাউজার নিশ্চিত করে যে অ্যাপটি ইনস্টল করা সম্ভব)
-if (pwaBar) {
-    pwaBar.hidden = true;
-}
-   
-  // Show the installation option when the browser allows installation.
-  window.addEventListener('beforeinstallprompt', (event) => {
-    event.preventDefault();
-    deferredPrompt = event;
-    showInstallBar();
-
-    console.log('PWA installation is available.');
-  });
-
-
-
-
-/* =========================================
-   INSTALL PROMPT
-========================================= */
-
-
-window.addEventListener(
-"beforeinstallprompt",
-(e)=>{
-
-
-    e.preventDefault();
-
-
-    deferredPrompt = e;
-
-
-
-    const installed =
-    window.matchMedia(
-    "(display-mode: standalone)"
-    ).matches;
-
-
-
-    if(!installed){
-
-        showInstallButton();
-
-    }
-
-
-});
-
-
-
-
-
-
-/* =========================================
-   INSTALL BUTTON CLICK
-========================================= */
-
-
-window.addEventListener(
-"DOMContentLoaded",
-()=>{
-
-
-    checkInstallStatus();
-
-
-
-    const installBtn =
-    document.getElementById(
-    "installButton"
-    );
-
-
-    const status =
-    document.getElementById(
-    "pwaStatus"
-    );
-
-
-
-    if(installBtn){
-
-
-    installBtn.addEventListener(
-    "click",
-    async()=>{
-
-
-        if(!deferredPrompt){
-
-
-            if(status){
-
-            status.innerHTML =
-            "Install প্রস্তুত নয়। Chrome Menu থেকে Install করুন।";
-
+        const promptEvent = window.__deferredPwaPrompt;
+        if (!promptEvent || typeof promptEvent.prompt !== "function") {
+            if (window.location.protocol === "file:") {
+                setStatus("file:// দিয়ে নয়, http://localhost বা https:// লিংকে খুলে চেষ্টা করুন।");
+            } else {
+                setStatus("স্বয়ংক্রিয় প্রম্পট আসেনি; ব্রাউজার মেনু (⋮) থেকে 'Install app / Add to Home screen' চাপুন।");
             }
-
-
             return;
-
         }
 
+        const btn = document.getElementById("installButton");
+        if (btn) btn.disabled = true;
 
+        try {
+            await promptEvent.prompt();
+            const outcome = promptEvent.userChoice ? await promptEvent.userChoice : { outcome: "dismissed" };
+            window.__deferredPwaPrompt = null;
 
-
-        deferredPrompt.prompt();
-
-
-
-        const result =
-        await deferredPrompt.userChoice;
-
-
-
-        if(result.outcome==="accepted"){
-
-
-            if(status){
-
-            status.innerHTML =
-            "অ্যাপ ইনস্টল হয়েছে";
-
+            if (outcome.outcome === "accepted") {
+                localStorage.setItem(INSTALLED_KEY, "1");
+                setStatus("অ্যাপ সফলভাবে ইনস্টল হয়েছে।");
+                setTimeout(hideInstallBar, 500);
+            } else {
+                if (btn) btn.disabled = false;
+                setStatus("ইনস্টল বাতিল করা হয়েছে। আবার চাইলে বাটনে চাপুন।");
             }
-
-
-            hideInstallButton();
-
-
+        } catch (err) {
+            window.__deferredPwaPrompt = null;
+            if (btn) btn.disabled = false;
+            setStatus("ইনস্টল ডায়ালগ খোলা যায়নি; ব্রাউজার মেনু থেকে ইনস্টল করুন।");
         }
-        else{
+    }
 
-
-            if(status){
-
-            status.innerHTML =
-            "ইনস্টল বাতিল হয়েছে";
-
-            }
-
-
+    window.addEventListener("beforeinstallprompt", (e) => {
+        if (isAppInstalled()) {
+            hideInstallBar();
+            return;
         }
-
-
-
-        deferredPrompt = null;
-
-
-
+        e.preventDefault();
+        window.__deferredPwaPrompt = e;
+        showInstallBar();
+        setStatus("অ্যাপ ইনস্টল করার জন্য প্রস্তুত।");
     });
 
+    window.addEventListener("appinstalled", () => {
+        localStorage.setItem(INSTALLED_KEY, "1");
+        window.__deferredPwaPrompt = null;
+        hideInstallBar();
+    });
 
+    function init() {
+        if (isAppInstalled()) {
+            hideInstallBar();
+            return;
+        }
+
+        showInstallBar();
+        setStatus("ফোন বা কম্পিউটারে PWA হিসেবে ইনস্টল করুন।");
+
+        const btn = document.getElementById("installButton");
+        if (btn) {
+            btn.onclick = onInstallButtonClick;
+        }
+
+        if ("serviceWorker" in navigator && (window.location.protocol === "https:" || window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1")) {
+            navigator.serviceWorker.register("./sw.js").catch(() => {});
+        }
     }
 
-
-});
-
-
-
-
-
-
-
-/* =========================================
-   AFTER INSTALL
-========================================= */
-
-
-window.addEventListener(
-"appinstalled",
-()=>{
-
-
-console.log(
-"Typing Jobs Installed"
-);
-
-
-hideInstallButton();
-
-
-});
-
-
-
-
-
-
-
-/* =========================================
-   ONLINE OFFLINE STATUS
-========================================= */
-
-
-window.addEventListener(
-"online",
-()=>{
-
-
-const status =
-document.getElementById(
-"pwaStatus"
-);
-
-
-
-if(status){
-
-status.innerHTML =
-"Online Mode";
-
-}
-
-
-});
-
-
-
-
-window.addEventListener(
-"offline",
-()=>{
-
-
-const status =
-document.getElementById(
-"pwaStatus"
-);
-
-
-
-if(status){
-
-status.innerHTML =
-"Offline Mode";
-
-}
-
-
-});
-
-
-
-
-
-
-
-/* =========================================
-   SCREEN ROTATION SUPPORT
-========================================= */
-
-
-async function enableAutoRotation(){
-
-
-try{
-
-
-if(
-screen.orientation &&
-screen.orientation.lock
-){
-
-
-await screen.orientation.lock(
-"any"
-);
-
-
-console.log(
-"Rotation enabled"
-);
-
-
-}
-
-
-}
-
-catch(error){
-
-
-console.log(
-"Rotation controlled by device"
-);
-
-
-}
-
-
-}
-
-
-
-
-/* Installed app start হলে rotation চেষ্টা */
-
-window.addEventListener(
-"load",
-()=>{
-
-
-const installed =
-window.matchMedia(
-"(display-mode: standalone)"
-).matches;
-
-
-
-if(installed){
-
-enableAutoRotation();
-
-}
-
-
-});
-
-
-
-
-
-
-/* =========================================
-   SERVICE WORKER UPDATE CHECK
-========================================= */
-
-
-if(
-"serviceWorker" in navigator
-){
-
-
-navigator.serviceWorker.addEventListener(
-"controllerchange",
-()=>{
-
-
-console.log(
-"New update available"
-);
-
-
-});
-
-
-}
+    if (document.readyState === "loading") {
+        document.addEventListener("DOMContentLoaded", init, { once: true });
+    } else {
+        init();
+    }
+})();

@@ -13,7 +13,36 @@
       window.navigator.standalone === true
     );
   }
+async function checkInstalledApp() {
+  if (isStandaloneMode()) {
+    hideInstallUI();
+    return;
+  }
 
+  if ("getInstalledRelatedApps" in navigator) {
+    try {
+      const apps = await navigator.getInstalledRelatedApps();
+
+      if (apps.some(app => app.platform === "webapp")) {
+        hideInstallUI();
+      }
+    } catch (error) {
+      console.warn("Install check failed:", error);
+    }
+  }
+}
+
+// পেজ চালু হলে পরীক্ষা
+checkInstalledApp();
+
+// Chrome থেকে ফিরে এলে আবার পরীক্ষা
+window.addEventListener("focus", checkInstalledApp);
+
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "visible") {
+    checkInstalledApp();
+  }
+});
   function hideInstallUI() {
     deferredPrompt = null;
 

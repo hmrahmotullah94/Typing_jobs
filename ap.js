@@ -1,141 +1,455 @@
-(() => {
-    const INSTALLED_FLAG_KEY = "rah_pwa_installed";
+/* =========================================
+   Typing Jobs PWA Controller
+   Made by Rahmotullah
+========================================= */
 
-    function isStandaloneDisplay() {
-        return (
-            window.matchMedia("(display-mode: standalone)").matches ||
-            window.matchMedia("(display-mode: fullscreen)").matches ||
-            window.navigator.standalone === true ||
-            localStorage.getItem(INSTALLED_FLAG_KEY) === "1"
-        );
+
+let deferredPrompt = null;
+
+
+
+/* =========================================
+   HIDE INSTALL BUTTON
+========================================= */
+
+function hideInstallButton(){
+
+    const bar = document.getElementById("pwaBar");
+
+    if(bar){
+
+        bar.hidden = true;
+
     }
 
-    function hideInstallUi() {
-        const bar = document.getElementById("pwaBar");
-        const btn = document.getElementById("installButton");
-        if (btn) {
-            btn.disabled = true;
-            btn.style.setProperty("display", "none", "important");
-        }
-        if (bar) {
-            bar.setAttribute("hidden", "");
-            bar.style.setProperty("display", "none", "important");
-        }
+}
+
+
+
+/* =========================================
+   SHOW INSTALL BUTTON
+========================================= */
+
+function showInstallButton(){
+
+    const bar = document.getElementById("pwaBar");
+
+    if(bar){
+
+        bar.hidden = false;
+
     }
 
-    function showInstallUi(statusText) {
-        if (isStandaloneDisplay()) {
-            hideInstallUi();
+}
+
+
+
+/* =========================================
+   CHECK APP INSTALLED
+========================================= */
+
+function checkInstallStatus(){
+
+
+    const installed =
+    window.matchMedia(
+        "(display-mode: standalone)"
+    ).matches
+    ||
+    window.navigator.standalone;
+
+
+
+    if(installed){
+
+        hideInstallButton();
+
+    }
+
+
+}
+
+
+
+
+/* =========================================
+   SERVICE WORKER REGISTER
+========================================= */
+
+
+
+if ("serviceWorker" in navigator) {
+
+  window.addEventListener("load", async () => {
+
+    try {
+
+      const swURL = new URL(
+        "./sw.js",
+        document.baseURI
+      );
+
+      const reg = await navigator.serviceWorker.register(swURL);
+
+      console.log("Service Worker Running:", reg.scope);
+
+    } catch (err) {
+
+      console.error("Service Worker Error:", err);
+
+    }
+
+  });
+
+}
+
+
+// শুরুতে বাটন লুকিয়ে রাখুন (যতক্ষণ না ব্রাউজার নিশ্চিত করে যে অ্যাপটি ইনস্টল করা সম্ভব)
+if (pwaBar) {
+    pwaBar.hidden = true;
+}
+   
+  // Show the installation option when the browser allows installation.
+  window.addEventListener('beforeinstallprompt', (event) => {
+    event.preventDefault();
+    deferredPrompt = event;
+    showInstallBar();
+
+    console.log('PWA installation is available.');
+  });
+
+
+
+
+/* =========================================
+   INSTALL PROMPT
+========================================= */
+
+
+window.addEventListener(
+"beforeinstallprompt",
+(e)=>{
+
+
+    e.preventDefault();
+
+
+    deferredPrompt = e;
+
+
+
+    const installed =
+    window.matchMedia(
+    "(display-mode: standalone)"
+    ).matches;
+
+
+
+    if(!installed){
+
+        showInstallButton();
+
+    }
+
+
+});
+
+
+
+
+
+
+/* =========================================
+   INSTALL BUTTON CLICK
+========================================= */
+
+
+window.addEventListener(
+"DOMContentLoaded",
+()=>{
+
+
+    checkInstallStatus();
+
+
+
+    const installBtn =
+    document.getElementById(
+    "installButton"
+    );
+
+
+    const status =
+    document.getElementById(
+    "pwaStatus"
+    );
+
+
+
+    if(installBtn){
+
+
+    installBtn.addEventListener(
+    "click",
+    async()=>{
+
+
+        if(!deferredPrompt){
+
+
+            if(status){
+
+            status.innerHTML =
+            "Install প্রস্তুত নয়। Chrome Menu থেকে Install করুন।";
+
+            }
+
+
             return;
-        }
-        const bar = document.getElementById("pwaBar");
-        const statusEl = document.getElementById("pwaStatus");
-        if (bar) {
-            bar.removeAttribute("hidden");
-            bar.style.removeProperty("display");
-        }
-        if (statusEl && statusText) {
-            statusEl.textContent = statusText;
-        }
-    }
 
-    function updateOnlineStatusText() {
-        const statusEl = document.getElementById("pwaStatus");
-        if (!statusEl || isStandaloneDisplay()) return;
-
-        if (window.__deferredPwaPrompt) {
-            statusEl.textContent = "ফোন বা কম্পিউটারে PWA হিসেবে ইনস্টল করুন";
-        } else if (!navigator.onLine) {
-            statusEl.textContent = "অফলাইন মোড: লোকাল লেসন ও সম্পাদকীয় ক্যাশ সক্রিয়";
-        } else {
-            statusEl.textContent = "ব্রাউজার মেনু থেকে 'Add to Home Screen' বা 'Install App' ব্যবহার করুন";
         }
-    }
 
-    async function handleInstallClick() {
-        const btn = document.getElementById("installButton");
-        const statusEl = document.getElementById("pwaStatus");
-        const deferredPrompt = window.__deferredPwaPrompt;
 
-        if (!deferredPrompt) {
-            if (statusEl) {
-                statusEl.textContent = "ব্রাউজারের মেনু (⋮ / Share) থেকে 'অ্যাপ ইনস্টল / Add to Home Screen' চাপুন।";
+
+
+        deferredPrompt.prompt();
+
+
+
+        const result =
+        await deferredPrompt.userChoice;
+
+
+
+        if(result.outcome==="accepted"){
+
+
+            if(status){
+
+            status.innerHTML =
+            "অ্যাপ ইনস্টল হয়েছে";
+
             }
-            return;
+
+
+            hideInstallButton();
+
+
         }
+        else{
 
-        if (btn) btn.disabled = true;
 
-        try {
-            deferredPrompt.prompt();
-            const choice = await deferredPrompt.userChoice;
-            window.__deferredPwaPrompt = null;
+            if(status){
 
-            if (choice && choice.outcome === "accepted") {
-                localStorage.setItem(INSTALLED_FLAG_KEY, "1");
-                if (statusEl) statusEl.textContent = "অ্যাপ ইনস্টল হচ্ছে...";
-                setTimeout(hideInstallUi, 600);
-            } else {
-                if (btn) btn.disabled = false;
-                if (statusEl) statusEl.textContent = "ইনস্টল বাতিল করা হয়েছে; চাইলে পরে আবার চেষ্টা করতে পারেন।";
+            status.innerHTML =
+            "ইনস্টল বাতিল হয়েছে";
+
             }
-        } catch (err) {
-            window.__deferredPwaPrompt = null;
-            if (btn) btn.disabled = false;
-            if (statusEl) statusEl.textContent = "ইনস্টল প্রম্পট খোলা যায়নি; ব্রাউজার মেনু ব্যবহার করুন।";
-        }
-    }
 
-    function registerServiceWorker() {
-        if (!("serviceWorker" in navigator)) return;
 
-        window.addEventListener("load", () => {
-            navigator.serviceWorker.register("./sw.js").then((reg) => {
-                if (reg.waiting) {
-                    reg.waiting.postMessage({ type: "SKIP_WAITING" });
-                }
-            }).catch(() => {
-                // sw.js না থাকলে বা অফলাইন পরিবেশে সমস্যা হলে অ্যাপ স্বাভাবিক চলবে
-            });
-        });
-    }
-
-    function initPwaController() {
-        const installBtn = document.getElementById("installButton");
-
-        if (isStandaloneDisplay()) {
-            hideInstallUi();
-        } else {
-            showInstallUi();
-            updateOnlineStatusText();
         }
 
-        if (installBtn) {
-            installBtn.addEventListener("click", handleInstallClick);
-        }
 
-        window.addEventListener("pwa-prompt-ready", () => {
-            if (!isStandaloneDisplay()) {
-                showInstallUi("ফোন বা কম্পিউটারে PWA হিসেবে ইনস্টল করুন");
-            }
-        });
 
-        window.addEventListener("appinstalled", () => {
-            localStorage.setItem(INSTALLED_FLAG_KEY, "1");
-            window.__deferredPwaPrompt = null;
-            hideInstallUi();
-        });
+        deferredPrompt = null;
 
-        window.addEventListener("pwa-installed-done", hideInstallUi);
-        window.addEventListener("online", updateOnlineStatusText);
-        window.addEventListener("offline", updateOnlineStatusText);
 
-        registerServiceWorker();
+
+    });
+
+
     }
 
-    if (document.readyState === "loading") {
-        document.addEventListener("DOMContentLoaded", initPwaController, { once: true });
-    } else {
-        initPwaController();
-    }
-})();
+
+});
+
+
+
+
+
+
+
+/* =========================================
+   AFTER INSTALL
+========================================= */
+
+
+window.addEventListener(
+"appinstalled",
+()=>{
+
+
+console.log(
+"Typing Jobs Installed"
+);
+
+
+hideInstallButton();
+
+
+});
+
+
+
+
+
+
+
+/* =========================================
+   ONLINE OFFLINE STATUS
+========================================= */
+
+
+window.addEventListener(
+"online",
+()=>{
+
+
+const status =
+document.getElementById(
+"pwaStatus"
+);
+
+
+
+if(status){
+
+status.innerHTML =
+"Online Mode";
+
+}
+
+
+});
+
+
+
+
+window.addEventListener(
+"offline",
+()=>{
+
+
+const status =
+document.getElementById(
+"pwaStatus"
+);
+
+
+
+if(status){
+
+status.innerHTML =
+"Offline Mode";
+
+}
+
+
+});
+
+
+
+
+
+
+
+/* =========================================
+   SCREEN ROTATION SUPPORT
+========================================= */
+
+
+async function enableAutoRotation(){
+
+
+try{
+
+
+if(
+screen.orientation &&
+screen.orientation.lock
+){
+
+
+await screen.orientation.lock(
+"any"
+);
+
+
+console.log(
+"Rotation enabled"
+);
+
+
+}
+
+
+}
+
+catch(error){
+
+
+console.log(
+"Rotation controlled by device"
+);
+
+
+}
+
+
+}
+
+
+
+
+/* Installed app start হলে rotation চেষ্টা */
+
+window.addEventListener(
+"load",
+()=>{
+
+
+const installed =
+window.matchMedia(
+"(display-mode: standalone)"
+).matches;
+
+
+
+if(installed){
+
+enableAutoRotation();
+
+}
+
+
+});
+
+
+
+
+
+
+/* =========================================
+   SERVICE WORKER UPDATE CHECK
+========================================= */
+
+
+if(
+"serviceWorker" in navigator
+){
+
+
+navigator.serviceWorker.addEventListener(
+"controllerchange",
+()=>{
+
+
+console.log(
+"New update available"
+);
+
+
+});
+
+
+}

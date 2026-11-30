@@ -1723,49 +1723,67 @@
         }
     }
 
-    async function fetchOnlineLeaderboard() {
-        const noteEl = document.getElementById('leaderboard-note');
-        const dbUrl = getCleanDbUrl();
+    async function syncEditorials(forceManual = false) {
+    const statusEl = document.getElementById("pwaStatus");
+    if (statusEl && forceManual) statusEl.textContent = "লাইভ সম্পাদকীয় আপডেট করা হচ্ছে...";
 
-        if (!dbUrl) {
-            onlineLeaderboard = [];
-            if (activeLeaderboardTab === 'online') {
-                renderLeaderboardTable(getFilteredScores(onlineLeaderboard));
-                if (noteEl) noteEl.innerText = "ডাটাবেস লিংক পাওয়া যায়নি।";
-            }
-            return;
-        }
+    // প্রথম আলো ও Daily Star-এর RSS URL
+    const feeds = [
+        { url: "https://www.prothomalo.com/feed/opinion", lang: "BN", source: "প্রথম আলো" },
+        { url: "https://www.thedailystar.net/editorial/rss.xml", lang: "EN", source: "The Daily Star" }
+    ];
 
-        if (!navigator.onLine) {
-            if (activeLeaderboardTab === 'online') {
-                renderLeaderboardTable(getFilteredScores(onlineLeaderboard));
-                if (noteEl) noteEl.innerText = "ইন্টারনেট সংযোগ নেই। 'লোকাল' ট্যাবে আপনার স্কোর দেখুন।";
-            }
-            return;
-        }
+    let fetchedItems = [];
 
-        if (activeLeaderboardTab === 'online' && noteEl) {
-            noteEl.innerText = "অনলাইন লিডারবোর্ড লোড হচ্ছে...";
-        }
-
+    for (const feed of feeds) {
         try {
-            const res = await fetch(`${dbUrl}/leaderboard.json`);
-            if (!res.ok) throw new Error("Network response was not ok");
-            const data = await res.json();
-            const parsed = data ? Object.values(data) : [];
-            onlineLeaderboard = sortAndTrimScores(parsed);
+            // ১. প্রথম চেষ্টা: rss2json (ক্যাশ এড়াতে টাইমস্ট্যাম্প সহ)
+            let apiUrl = `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(feed.url)}&_t=${Date.now()}`;
+            let res = await fetch(apiUrl);
+            let data = await res.json();
 
-            if (activeLeaderboardTab === 'online') {
-                renderLeaderboardTable(getFilteredScores(onlineLeaderboard));
-                if (noteEl) noteEl.innerText = "লাইভ অনলাইন লিডারবোর্ড আপডেটেড।";
+            if (data && data.status === "ok" && data.items && data.items.length > 0) {
+                data.items.forEach(item => {
+                    fetchedItems.push(parseFeedItem(item, feed.source, feed.lang));
+                });
+            } else {
+                // ২. ব্যাকআপ চেষ্টা: allorigins CORS প্রক্সি (যদি rss2json কাজ না করে)
+                let backupUrl = `https://api.allorigins.win/get?url=${encodeURIComponent(feed.url)}`;
+                let bRes = await fetch(backupUrl);
+                let bData = await bRes.json();
+                if (bData && bData.contents) {
+                    let parser = new DOMParser();
+                    let xmlDoc = parser.parseFromString(bData.contents, "text/xml");
+                    let items = xmlDoc.querySelectorAll("item");
+                    items.forEach(item => {
+                        let title = item.querySelector("title") ? item.querySelector("title").textContent : "";
+                        let desc = item.querySelector("description") ? item.querySelector("description").textContent : "";
+                        if (title && desc) {
+                            fetchedItems.push({
+                                title: title.trim(),
+                                text: desc.replace(/<[^>]*>?/gm, '').trim().slice(0, 400),
+                                source: feed.source,
+                                lang: feed.lang,
+                                date: "আজকের লাইভ"
+                            });
+                        }
+                    });
+                }
             }
         } catch (err) {
-            if (activeLeaderboardTab === 'online') {
-                renderLeaderboardTable(getFilteredScores(onlineLeaderboard));
-                if (noteEl) noteEl.innerText = "অনলাইন ডাটাবেস থেকে তথ্য আনা যায়নি। Realtime Database Rules যাচাই করুন।";
-            }
+            console.warn("Feed fetch failed for:", feed.source, err);
         }
     }
+
+    if (fetchedItems.length > 0) {
+        // নতুন প্রাপ্ত ডেটা সেভ করা ও রেন্ডার করা
+        saveAndRenderNewEditorials(fetchedItems);
+        if (statusEl && forceManual) statusEl.textContent = `সফলভাবে ${fetchedItems.length}টি লাইভ সম্পাদকীয় আপডেট হয়েছে!`;
+    } else {
+        if (statusEl && forceManual) statusEl.textContent = "লাইভ ফিড সংযোগ পাওয়া যায়নি। অফলাইন সিড তালিকা চালু আছে।";
+    }
+}
+
 
     function renderLeaderboardTable(items) {
         const box = document.getElementById('leaderboard-content');

@@ -1878,11 +1878,11 @@
                 pool.push({ n: `Set: ${Math.floor(i/10) + 1}`, t: src.slice(i, i + 10).join(' '), m: "" });
             }
         } else if (mode === 'custom') {
-            pool = customs.map((c, i) => ({
-                n: c.title ? `${i + 1}. ${c.title.slice(0, 32)}` : `Saved-${i + 1}`,
-                t: c.text,
-                m: `${c.source || 'Custom'} • ~${countWords(c.text)} শব্দ`
-            }));
+    pool = customs.map((c, i) => ({
+        n: `${i + 1}. ${(c.text || c.title || '').slice(0, 40)}...`,
+        t: c.text,
+        m: `${c.source || 'Custom'} • ~${countWords(c.text)} শব্দ`
+    }));
             if (!pool.length) {
                 pool = [{
                     n: "কাস্টম লেসন নেই",

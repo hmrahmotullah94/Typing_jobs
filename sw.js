@@ -1,5 +1,5 @@
 
-const CACHE_VERSION = "typing-jobs-pwa-v2.2";
+const CACHE_VERSION = "typing-jobs-pwa-v3.0";
 
 const STATIC_ASSETS = [
   "./",

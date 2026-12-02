@@ -1,6 +1,9 @@
 name: Build typing_jobs Web Debug APK
 
-on: [push, workflow_dispatch]
+on:
+  push:
+    branches: ["main"]
+  workflow_dispatch:
 
 jobs:
   build-apk:
@@ -10,10 +13,12 @@ jobs:
         uses: actions/checkout@v4
         with:
           fetch-depth: 1
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '20'
+          node-version: "20"
+
       - name: Cache Capacitor & Node Modules
         uses: actions/cache@v4
         with:
@@ -23,50 +28,96 @@ jobs:
           key: zipforge-npm-${{ runner.os }}-${{ hashFiles('package.json', 'package-lock.json') }}
           restore-keys: |
             zipforge-npm-${{ runner.os }}-
+
       - name: Set up JDK 17
         uses: actions/setup-java@v4
         with:
-          java-version: '17'
-          distribution: 'temurin'
+          java-version: "17"
+          distribution: "temurin"
+
       - name: Setup Gradle Cache
         uses: gradle/actions/setup-gradle@v4
+
       - name: Prepare Web Bundle
         run: |
-          if [ ! -f .env ] && [ -f .env.example ]; then cp .env.example .env; fi
-          echo 'Using static www bundle'
+          set -e
+          mkdir -p www
+          cp -r index.html manifest.json sw.js *.png *.svg www/ 2>/dev/null || true
+
+          if [ -f "app.js" ]; then
+            cp app.js www/app.js
+          elif [ -f "ap.js" ]; then
+            cp ap.js www/app.js
+            cp ap.js www/ap.js
+          fi
+
+          if [ ! -f "www/index.html" ]; then
+            echo "Error: www/index.html missing"
+            exit 1
+          fi
+
+          if [ ! -f ".env" ] && [ -f ".env.example" ]; then
+            cp .env.example .env
+          fi
+          ls -la www
+
       - name: Wrap & Build Debug APK
         run: |
+          set -e
+          set -o pipefail
+          ROOT_DIR="$(pwd)"
           WEB_DIR="www"
-          npm install --legacy-peer-deps --prefer-offline --no-audit --no-fund @capacitor/core@^6 @capacitor/cli@^6 @capacitor/android@^6
-          rm -f capacitor.config.json capacitor.config.ts
-          npx cap init "Typing Jobs" "com.rahmot.typingjobs" --web-dir "$WEB_DIR"
+
+          npm install --legacy-peer-deps --prefer-offline --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
+
+          if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
+            npx cap init "Typing Jobs" "com.rahmot.typingjobs" --web-dir "$WEB_DIR"
+          fi
+
           REMOTE_URL=""
-          for f in remote-url.txt www/remote-url.txt; do if [ -f "$f" ]; then REMOTE_URL=$(head -1 "$f" | tr -d '[:space:]'); break; fi; done
+          for f in remote-url.txt www/remote-url.txt; do
+            if [ -f "$f" ]; then
+              REMOTE_URL="$(head -n 1 "$f" | tr -d '[:space:]')"
+              break
+            fi
+          done
+
           if [ -n "$REMOTE_URL" ]; then
             echo "::notice::Website-link app: this app will open $REMOTE_URL"
             python3 - "$REMOTE_URL" <<'PYEOF'
           import json, sys
           url = sys.argv[1]
           try:
-              cfg = json.load(open('capacitor.config.json'))
+              cfg = json.load(open("capacitor.config.json"))
           except Exception:
               cfg = {}
-          cfg['server'] = {'url': url, 'cleartext': url.startswith('http://')}
-          json.dump(cfg, open('capacitor.config.json', 'w'), indent=2)
-          print('capacitor server.url set to', url)
+          cfg["server"] = {"url": url, "cleartext": url.startswith("http://")}
+          json.dump(cfg, open("capacitor.config.json", "w"), indent=2)
+          print("capacitor server.url set to", url)
           PYEOF
           fi
-          if [ ! -d "android" ]; then npx cap add android; fi
+
+          if [ ! -d "android" ]; then
+            npx cap add android
+          fi
+
           npx cap sync android
-          python3 .zipforge/apply_android_branding.py --app-name "Typing Jobs" --version-name "1.0.0" --version-code "1" --icon-path ".zipforge/app_icon.png" --fg-path ".zipforge/app_icon_fg.png" --bg-path ".zipforge/app_icon_bg.png"
+
+          if [ -f "zipforge/apply_android_branding.py" ]; then
+            python3 zipforge/apply_android_branding.py --app-name "Typing Jobs" --version-name "1.0.1" --version-code "1" || true
+          fi
+
           mkdir -p ~/.gradle/init.d
-          cp .zipforge/zipforge_init.gradle ~/.gradle/init.d/zipforge-customize.gradle
-          printf "org.gradle.caching=true\norg.gradle.parallel=true\nandroid.useAndroidX=true\nandroid.enableJetifier=true\nandroid.suppressUnsupportedCompileSdk=34,35,36\norg.gradle.jvmargs=-Xmx3g -XX:+HeapDumpOnOutOfMemoryError -Dfile.encoding=UTF-8\n" >> ~/.gradle/gradle.properties
-          ROOT_DIR="$(pwd)"
-          cd android
+          if [ -f "zipforge/zipforge_init.gradle" ]; then
+            cp zipforge/zipforge_init.gradle ~/.gradle/init.d/zipforge-customize.gradle
+          fi
+
+          printf "org.gradle.caching=true\norg.gradle.parallel=true\nandroid.useAndroidX=true\nandroid.enableJetifier=true\n" > ~/.gradle/gradle.properties
+
+          cd "$ROOT_DIR/android"
           sed -i 's/\r$//' gradlew
           chmod +x gradlew
-          set -o pipefail
+
           BUILD_OK=0
           for ATTEMPT in 1 2 3; do
             if ./gradlew assembleDebug --no-daemon --build-cache --console=plain 2>&1 | tee /tmp/zipforge_build.log; then
@@ -74,16 +125,23 @@ jobs:
               break
             fi
             if [ "$ATTEMPT" -lt 3 ]; then
-              if python3 "$ROOT_DIR/.zipforge/auto_heal.py" /tmp/zipforge_build.log; then
+              if [ -f "$ROOT_DIR/zipforge/auto_heal.py" ] && python3 "$ROOT_DIR/zipforge/auto_heal.py" /tmp/zipforge_build.log; then
                 echo "::notice::Auto-Heal patched Capacitor Android issue(s); retrying..."
               else
                 break
               fi
             fi
           done
-          if [ "$BUILD_OK" -ne 1 ]; then exit 1; fi
-      - name: Upload Build Artifact
+
+          if [ "$BUILD_OK" -ne 1 ]; then
+            echo "Gradle build failed"
+            exit 1
+          fi
+
+      - name: Upload Debug APK Artifact
+        if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: typing-jobs-apk
-          path: 'android/app/build/outputs/apk/debug/*.apk'
+          name: typing-jobs-debug-apk
+          path: android/app/build/outputs/apk/debug/*.apk
+          if-no-files-found: warn

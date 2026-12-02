@@ -101,9 +101,10 @@ jobs:
               cfg["server"] = {"url": url, "cleartext": url.startswith("http://")}
           cfg["plugins"] = cfg.get("plugins", {})
           cfg["plugins"]["SplashScreen"] = {
-              "launchShowDuration": 2000,
+              "launchShowDuration": 2500,
               "launchAutoHide": True,
               "backgroundColor": "#FFFFFF",
+              "androidSplashResourceName": "splash",
               "showSpinner": False
           }
           json.dump(cfg, open("capacitor.config.json", "w"), indent=2)
@@ -156,7 +157,7 @@ jobs:
               has_pil = False
 
           if icon_192:
-              print("Using icon-192 for app launcher icon:", icon_192)
+              print("Launcher icon source (192):", icon_192)
               mipmap_sizes = {
                   "mipmap-mdpi": 48,
                   "mipmap-hdpi": 72,
@@ -173,21 +174,42 @@ jobs:
                       if has_pil:
                           with Image.open(icon_192) as im:
                               im = im.convert("RGBA")
-                              resized = im.resize((px, px), Image.Resampling.LANCZOS)
-                              resized.save(dest_path, format="PNG")
+                              im.resize((px, px), Image.Resampling.LANCZOS).save(dest_path, format="PNG")
                       else:
                           shutil.copy2(icon_192, dest_path)
 
           if icon_512:
-              print("Using icon-512 for loading splash screen:", icon_512)
-              for dname in os.listdir(res_dir):
-                  if dname.startswith("drawable"):
-                      splash_dest = os.path.join(res_dir, dname, "splash.png")
-                      if os.path.exists(splash_dest) or dname == "drawable":
-                          os.makedirs(os.path.dirname(splash_dest), exist_ok=True)
-                          shutil.copy2(icon_512, splash_dest)
+              print("Splash screen source (512):", icon_512)
+              drawable_dirs = ["drawable"] + [
+                  d for d in os.listdir(res_dir)
+                  if d.startswith("drawable") and os.path.isdir(os.path.join(res_dir, d))
+              ]
+              for dname in set(drawable_dirs):
+                  splash_dest = os.path.join(res_dir, dname, "splash.png")
+                  os.makedirs(os.path.dirname(splash_dest), exist_ok=True)
+                  if has_pil:
+                      with Image.open(icon_512) as im:
+                          im = im.convert("RGBA")
+                          im.resize((512, 512), Image.Resampling.LANCZOS).save(splash_dest, format="PNG")
+                  else:
+                      shutil.copy2(icon_512, splash_dest)
 
-          print("Separate 192 icon and 512 splash applied successfully")
+              # Make sure launch theme background uses @drawable/splash if styles.xml exists
+              values_dir = os.path.join(res_dir, "values")
+              styles_path = os.path.join(values_dir, "styles.xml")
+              if os.path.isfile(styles_path):
+                  with open(styles_path, "r", encoding="utf-8") as f:
+                      st_txt = f.read()
+                  if "android:windowBackground" not in st_txt and "</style>" in st_txt:
+                      st_txt = st_txt.replace(
+                          "</style>",
+                          '    <item name="android:windowBackground">@drawable/splash</item>\n    </style>',
+                          1
+                      )
+                      with open(styles_path, "w", encoding="utf-8") as f:
+                          f.write(st_txt)
+
+          print("Applied icon-192 to launcher icons and icon-512 to splash drawables")
           PYEOF
 
           mkdir -p ~/.gradle/init.d

@@ -44,6 +44,10 @@ jobs:
           mkdir -p www
           cp -r index.html manifest.json sw.js *.png *.svg www/ 2>/dev/null || true
 
+          if [ -d "logos" ]; then cp -r logos/* www/ 2>/dev/null || true; fi
+          if [ -d "assets" ]; then cp -r assets/*.png assets/*.svg www/ 2>/dev/null || true; fi
+          if [ -d "images" ]; then cp -r images/*.png images/*.svg www/ 2>/dev/null || true; fi
+
           if [ -f "app.js" ]; then
             cp app.js www/app.js
           elif [ -f "ap.js" ]; then
@@ -118,6 +122,81 @@ jobs:
           if [ -f "zipforge/apply_android_branding.py" ]; then
             python3 zipforge/apply_android_branding.py --app-name "$APP_NAME" --version-name "1.0.2" --version-code "2" || true
           fi
+
+          python3 - "$ROOT_DIR" <<'PYEOF'
+          import os, shutil, sys
+
+          root_dir = sys.argv[1]
+          res_dir = os.path.join(root_dir, "android", "app", "src", "main", "res")
+          if not os.path.isdir(res_dir):
+              print("No android res directory found, skipping custom icon injection")
+              sys.exit(0)
+
+          preferred_names = [
+              "icon-512.png",
+              "icon-512-maskable.png",
+              "icon-192.png",
+              "apple-touch-icon.png",
+              "logo.png",
+          ]
+
+          candidates = []
+          for base, dirs, files in os.walk(root_dir):
+              dirs[:] = [d for d in dirs if d not in {".git", "node_modules", "android", ".gradle", "build"}]
+              for fn in files:
+                  if fn.lower().endswith(".png"):
+                      full_path = os.path.join(base, fn)
+                      candidates.append((fn, full_path, os.path.getsize(full_path)))
+
+          selected_logo = None
+          for pref in preferred_names:
+              matches = [c for c in candidates if c[0].lower() == pref.lower()]
+              if matches:
+                  matches.sort(key=lambda x: x[2], reverse=True)
+                  selected_logo = matches[0][1]
+                  break
+
+          if not selected_logo and candidates:
+              candidates.sort(key=lambda x: x[2], reverse=True)
+              selected_logo = candidates[0][1]
+
+          if not selected_logo:
+              print("No custom PNG logo found in repository")
+              sys.exit(0)
+
+          print("Using custom logo:", selected_logo)
+
+          mipmap_sizes = {
+              "mipmap-mdpi": 48,
+              "mipmap-hdpi": 72,
+              "mipmap-xhdpi": 96,
+              "mipmap-xxhdpi": 144,
+              "mipmap-xxxhdpi": 192,
+          }
+          target_names = ["ic_launcher.png", "ic_launcher_round.png", "ic_launcher_foreground.png"]
+
+          has_pil = False
+          try:
+              from PIL import Image
+              has_pil = True
+          except Exception:
+              has_pil = False
+
+          for folder, px in mipmap_sizes.items():
+              target_dir = os.path.join(res_dir, folder)
+              os.makedirs(target_dir, exist_ok=True)
+              for tname in target_names:
+                  dest_path = os.path.join(target_dir, tname)
+                  if has_pil:
+                      with Image.open(selected_logo) as im:
+                          im = im.convert("RGBA")
+                          resized = im.resize((px, px), Image.Resampling.LANCZOS)
+                          resized.save(dest_path, format="PNG")
+                  else:
+                      shutil.copy2(selected_logo, dest_path)
+
+          print("Custom logo applied to all mipmap folders successfully")
+          PYEOF
 
           mkdir -p ~/.gradle/init.d
           if [ -f "zipforge/zipforge_init.gradle" ]; then

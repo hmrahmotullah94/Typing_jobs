@@ -1,4 +1,4 @@
-name: Build typing_jobs Web Debug APK
+name: Build typing_jobs Web Debug APK (v2)
 
 on:
   push:
@@ -25,9 +25,9 @@ jobs:
           path: |
             ~/.npm
             node_modules
-          key: zipforge-npm-${{ runner.os }}-${{ hashFiles('package.json', 'package-lock.json') }}
+          key: zipforge-v2-npm-${{ runner.os }}-${{ hashFiles('package.json', 'package-lock.json') }}
           restore-keys: |
-            zipforge-npm-${{ runner.os }}-
+            zipforge-v2-npm-${{ runner.os }}-
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -67,11 +67,13 @@ jobs:
           set -o pipefail
           ROOT_DIR="$(pwd)"
           WEB_DIR="www"
+          APP_NAME="Typing Jobs 2"
+          APP_ID="com.rahmot.typingjobs.v2"
 
           npm install --legacy-peer-deps --prefer-offline --no-audit --no-fund @capacitor/core@6 @capacitor/cli@6 @capacitor/android@6
 
           if [ ! -f "capacitor.config.json" ] && [ ! -f "capacitor.config.ts" ]; then
-            npx cap init "Typing Jobs" "com.rahmot.typingjobs" --web-dir "$WEB_DIR"
+            npx cap init "$APP_NAME" "$APP_ID" --web-dir "$WEB_DIR"
           fi
 
           REMOTE_URL=""
@@ -84,16 +86,18 @@ jobs:
 
           if [ -n "$REMOTE_URL" ]; then
             echo "::notice::Website-link app: this app will open $REMOTE_URL"
-            python3 - "$REMOTE_URL" <<'PYEOF'
+            python3 - "$REMOTE_URL" "$APP_ID" "$APP_NAME" <<'PYEOF'
           import json, sys
-          url = sys.argv[1]
+          url, app_id, app_name = sys.argv[1], sys.argv[2], sys.argv[3]
           try:
               cfg = json.load(open("capacitor.config.json"))
           except Exception:
               cfg = {}
+          cfg["appId"] = app_id
+          cfg["appName"] = app_name
           cfg["server"] = {"url": url, "cleartext": url.startswith("http://")}
           json.dump(cfg, open("capacitor.config.json", "w"), indent=2)
-          print("capacitor server.url set to", url)
+          print("capacitor config updated for", app_id)
           PYEOF
           fi
 
@@ -101,10 +105,18 @@ jobs:
             npx cap add android
           fi
 
+          if [ -f "$ROOT_DIR/android/app/build.gradle" ]; then
+            sed -i "s/applicationId \"[^\"]*\"/applicationId \"$APP_ID\"/g" "$ROOT_DIR/android/app/build.gradle"
+          fi
+
           npx cap sync android
 
+          if [ -f "$ROOT_DIR/android/app/build.gradle" ]; then
+            sed -i "s/applicationId \"[^\"]*\"/applicationId \"$APP_ID\"/g" "$ROOT_DIR/android/app/build.gradle"
+          fi
+
           if [ -f "zipforge/apply_android_branding.py" ]; then
-            python3 zipforge/apply_android_branding.py --app-name "Typing Jobs" --version-name "1.0.1" --version-code "1" || true
+            python3 zipforge/apply_android_branding.py --app-name "$APP_NAME" --version-name "1.0.2" --version-code "2" || true
           fi
 
           mkdir -p ~/.gradle/init.d
@@ -142,6 +154,6 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: typing-jobs-debug-apk
+          name: typing-jobs-v2-debug-apk
           path: android/app/build/outputs/apk/debug/*.apk
           if-no-files-found: warn
